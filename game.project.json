@@ -1,0 +1,52 @@
+{
+  "name": "luffy-boilerplate-game",
+  "emitLegacyScripts": true,
+
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+
+      "Bootstrapper": {
+        "$path": "src/client/Bootstrapper"
+      },
+
+      "UI": {
+        "$path": "src/client/UI"
+      },
+
+      "Controllers": {
+        "$path": "src/game/client/Controllers"
+      }
+    },
+
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+
+      "Config": {
+        "$path": "src/config"
+      },
+
+      "Shared": {
+        "$path": "src/shared"
+      },
+
+      "Packages": {
+        "$path": "Packages"
+      }
+    },
+
+    "ServerStorage": {
+      "$className": "ServerStorage",
+
+      "Server": {
+        "$path": "src/game/server"
+      },
+
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      }
+    }
+  }
+}
