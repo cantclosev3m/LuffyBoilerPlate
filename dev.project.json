@@ -1,0 +1,64 @@
+{
+  "name": "dev",
+  "emitLegacyScripts": true,
+
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+
+      "Bootstrapper": {
+        "$path": "src/client/Bootstrapper"
+      },
+
+      "UI": {
+        "$path": "src/client/UI"
+      },
+
+      "Modules": {
+        "$path": "src/client/Modules"
+      },
+
+      "LobbyControllers": {
+        "$path": "src/client/Controllers"
+      },
+
+      "GameControllers": {
+        "$path": "src/game/client/Controllers"
+      }
+    },
+
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+
+      "Config": {
+        "$path": "src/config"
+      },
+
+      "Shared": {
+        "$path": "src/shared"
+      },
+
+      "Packages": {
+        "$path": "Packages"
+      }
+    },
+
+    "ServerStorage": {
+      "$className": "ServerStorage",
+
+      "LobbyServer": {
+        "$path": "src/server"
+      },
+
+      "GameServer": {
+        "$path": "src/game/server"
+      },
+
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      }
+    }
+  }
+}

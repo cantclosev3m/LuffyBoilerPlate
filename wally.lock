@@ -8,6 +8,11 @@ version = "1.2.2"
 dependencies = []
 
 [[package]]
+name = "evaera/cmdr"
+version = "1.12.0"
+dependencies = []
+
+[[package]]
 name = "evaera/promise"
 version = "4.0.0"
 dependencies = []
@@ -105,7 +110,7 @@ dependencies = [["Promise", "evaera/promise@4.0.0"]]
 [[package]]
 name = "luffy/luffy-boilerplate"
 version = "0.1.0"
-dependencies = [["Future", "red-blox/future@1.0.1"], ["Guard", "red-blox/guard@1.0.1"], ["Promise", "evaera/promise@4.0.0"], ["React", "jsdotlua/react@17.2.1"], ["ReactRoblox", "jsdotlua/react-roblox@17.2.1"], ["Red", "red-blox/red@2.3.2"], ["Ripple", "littensy/ripple@0.9.3"], ["Signal", "sleitnick/signal@2.0.3"], ["TableUtil", "sleitnick/table-util@1.2.1"], ["Trove", "sleitnick/trove@0.5.0"], ["documentservice", "anthony0br/documentservice@1.2.2"]]
+dependencies = [["Cmdr", "evaera/cmdr@1.12.0"], ["Future", "red-blox/future@1.0.1"], ["Guard", "red-blox/guard@1.0.1"], ["Promise", "evaera/promise@4.0.0"], ["React", "jsdotlua/react@17.2.1"], ["ReactRoblox", "jsdotlua/react-roblox@17.2.1"], ["Red", "red-blox/red@2.3.2"], ["Ripple", "littensy/ripple@0.9.3"], ["Signal", "sleitnick/signal@2.0.3"], ["TableUtil", "sleitnick/table-util@1.2.1"], ["Trove", "sleitnick/trove@0.5.0"], ["documentservice", "anthony0br/documentservice@1.2.2"]]
 
 [[package]]
 name = "red-blox/future"

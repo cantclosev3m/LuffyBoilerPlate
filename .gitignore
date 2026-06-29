@@ -9,3 +9,9 @@
 
 /Packages/*
 /ServerPackages/*
+
+# Dev tooling / local only
+.vscode/
+.claude/
+claude-info/
+screenshots/
