@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DebugNetwork = require(ReplicatedStorage.Shared.Debug.DebugNetwork)
 local EntityRegistry = require(ReplicatedStorage.Shared.Debug.EntityRegistry)
-local DebugInspectorService = require(game.ServerStorage.GameServer.Services.DebugInspectorService)
+local DebugInspectorService = require(game.ServerStorage.Server.Services.DebugInspectorService)
 
 return function(context, target: string?)
 	local player = context.Executor

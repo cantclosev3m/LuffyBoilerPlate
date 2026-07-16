@@ -21,4 +21,6 @@ export type GunConfig = {
 
 return {
 	["Desert Eagle"] = require(script.DesertEagle) :: GunConfig,
+	["Minigun"] = require(script.Minigun) :: GunConfig,
+	["Pistol"] = require(script.Pistol) :: GunConfig,
 } :: { [string]: GunConfig }

@@ -5,8 +5,6 @@
 -- For tools that need richer server logic, give them a dedicated Service instead.
 local ToolService = {}
 
-local Players = game:GetService("Players")
-
 local Shared = game.ReplicatedStorage.Shared
 local ToolNetwork = require(Shared.ToolNetwork)
 

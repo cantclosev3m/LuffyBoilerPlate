@@ -27,8 +27,8 @@ type ActiveGun = {
 	name: string,
 	viewmodel: GunViewModel.GunViewModel,
 	config: GunConfig,
-	ammo: number,          -- optimistic display; corrected by server AmmoUpdate
-	isReloading: boolean,  -- gate to prevent sending duplicate reload requests
+	ammo: number, -- optimistic display; corrected by server AmmoUpdate
+	isReloading: boolean, -- gate to prevent sending duplicate reload requests
 	lastFire: number,
 	fireHeld: boolean,
 }
@@ -40,7 +40,9 @@ local activeGun: ActiveGun? = nil
 -- ─── Gun lifecycle ────────────────────────────────────────────────────────────
 
 local function equipGun(name: string)
-	if activeGun then return end
+	if activeGun then
+		return
+	end
 
 	local config = GunConfigs[name]
 	if not config then
@@ -53,7 +55,7 @@ local function equipGun(name: string)
 		name = name,
 		viewmodel = vm,
 		config = config,
-		ammo = config.magazineSize,  -- server will correct if the gun was previously used
+		ammo = config.magazineSize, -- server will correct if the gun was previously used
 		isReloading = false,
 		lastFire = 0,
 		fireHeld = false,
@@ -63,7 +65,9 @@ local function equipGun(name: string)
 end
 
 local function unequipGun()
-	if not activeGun then return end
+	if not activeGun then
+		return
+	end
 	activeGun.viewmodel:Destroy()
 	activeGun = nil
 end
@@ -71,10 +75,16 @@ end
 -- ─── Fire / reload ────────────────────────────────────────────────────────────
 
 local function doReload()
-	if not activeGun then return end
+	if not activeGun then
+		return
+	end
 	local gun = activeGun
-	if gun.isReloading then return end
-	if gun.ammo >= gun.config.magazineSize then return end
+	if gun.isReloading then
+		return
+	end
+	if gun.ammo >= gun.config.magazineSize then
+		return
+	end
 
 	-- Mark locally so we don't send duplicate requests before the server responds
 	gun.isReloading = true
@@ -83,20 +93,28 @@ local function doReload()
 end
 
 local function doFire()
-	if not activeGun then return end
+	if not activeGun then
+		return
+	end
 	local gun = activeGun
 
-	if gun.isReloading then return end
+	if gun.isReloading then
+		return
+	end
 
 	if gun.ammo <= 0 then
 		gun.viewmodel:PlayEmpty()
 		return
 	end
 
-	if os.clock() - gun.lastFire < gun.config.fireRate then return end
+	if os.clock() - gun.lastFire < gun.config.fireRate then
+		return
+	end
 
 	local camera = workspace.CurrentCamera
-	if not camera then return end
+	if not camera then
+		return
+	end
 
 	-- Optimistic decrement for immediate feel; server will confirm via AmmoUpdate
 	gun.ammo -= 1
@@ -120,22 +138,22 @@ end
 -- ─── Input ────────────────────────────────────────────────────────────────────
 
 local function onInputBegan(input: InputObject, gameProcessed: boolean)
-	if gameProcessed then return end
+	if gameProcessed then
+		return
+	end
 
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		if activeGun then
 			activeGun.fireHeld = true
 			doFire()
 		end
-
 	elseif input.KeyCode == Enum.KeyCode.R then
 		doReload()
-
 	elseif RunContext.IsStudio and input.KeyCode == Enum.KeyCode.F then
 		if activeGun then
 			unequipGun()
 		else
-			equipGun("Desert Eagle")
+			equipGun("Pistol")
 		end
 	end
 end
@@ -176,7 +194,9 @@ end
 function GunController.Init()
 	-- Automatic weapons: keep firing while mouse is held
 	RunService.Heartbeat:Connect(function()
-		if not activeGun then return end
+		if not activeGun then
+			return
+		end
 		if activeGun.config.automatic and activeGun.fireHeld then
 			doFire()
 		end
@@ -184,7 +204,9 @@ function GunController.Init()
 
 	-- Server accepted reload: play the animation
 	GunNetwork.ReloadStart:Client():On(function(reloadTime: number)
-		if not activeGun then return end
+		if not activeGun then
+			return
+		end
 		activeGun.viewmodel:PlayReload()
 		-- reloadTime available here if we want to drive a UI countdown
 		local _ = reloadTime
@@ -192,14 +214,18 @@ function GunController.Init()
 
 	-- Server pushed authoritative ammo (after fire or after reload completes)
 	GunNetwork.AmmoUpdate:Client():On(function(ammo: number)
-		if not activeGun then return end
+		if not activeGun then
+			return
+		end
 		activeGun.ammo = ammo
 		activeGun.isReloading = false
 	end)
 
 	GunNetwork.HitEffect:Client():On(function(position: Vector3, normal: Vector3)
 		local smokeTemplate = game.ReplicatedStorage.Resources.Assets:FindFirstChild("Smoke") :: ParticleEmitter?
-		if not smokeTemplate then return end
+		if not smokeTemplate then
+			return
+		end
 
 		local part = Instance.new("Part")
 		part.Size = Vector3.new(0.5, 0.5, 0.5)
