@@ -1,10 +1,10 @@
 local UI = script:FindFirstAncestor("UI")
-local React = require(UI.Common.React)
-local StoryBuilder = require(UI.Common.StoryBuilder)
+local React = require(UI.React.Common.React)
+local StoryBuilder = require(UI.React.Common.StoryBuilder)
 local InspectorPanel = require(script.Parent.InspectorPanel)
 
 local MOCK_FIELDS = {
-	{ Name = "Behavior",   Value = "WaitInQueue",    Category = "AI" },
+	{ Name = "Behavior",   Value = "JoinQueue",      Category = "AI" },
 	{ Name = "PlanDepth",  Value = "1",              Category = "AI" },
 	{ Name = "Generation", Value = "3",              Category = "AI" },
 	{ Name = "Watchers",   Value = "2",              Category = "AI" },

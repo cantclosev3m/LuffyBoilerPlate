@@ -1,5 +1,5 @@
 local UI = script:FindFirstAncestor("UI")
-local React = require(UI.Common.React)
+local React = require(UI.React.Common.React)
 
 local function useTimer(framerate: number, callback: (dt: number) -> (), deps: { any }?)
 	if deps then

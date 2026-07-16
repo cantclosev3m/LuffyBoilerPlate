@@ -5,14 +5,14 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 
 -- Match UIController's access pattern exactly
 local UI = ReplicatedFirst.UI
-local Common = UI.Common
+local Common = UI.React.Common
 local Shared = game.ReplicatedStorage.Shared
 
 local React = require(Common.React)
 local ReactRoblox = require(Common.ReactRoblox)
 local RootState = require(Common.RootState)
 local TeleporterNetwork = require(Shared.TeleporterNetwork)
-local TeleporterWidget = require(UI.Widgets.TeleporterWidget)
+local TeleporterWidget = require(UI.React.Widgets.TeleporterWidget)
 
 export type TeleporterState = {
 	state: "idle" | "selecting" | "waiting" | "teleporting",

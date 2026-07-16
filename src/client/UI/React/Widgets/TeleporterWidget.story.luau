@@ -1,8 +1,8 @@
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local UI = ReplicatedFirst.UI
 
-local React = require(UI.Common.React)
-local StoryBuilder = require(UI.Common.StoryBuilder)
+local React = require(UI.React.Common.React)
+local StoryBuilder = require(UI.React.Common.StoryBuilder)
 local TeleporterWidget = require(script.Parent.TeleporterWidget)
 
 local function Story(props)

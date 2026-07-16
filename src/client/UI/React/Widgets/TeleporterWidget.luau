@@ -1,8 +1,8 @@
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local UI = ReplicatedFirst.UI
 
-local React = require(UI.Common.React)
-local useTimer = require(UI.Hooks.useTimer)
+local React = require(UI.React.Common.React)
+local useTimer = require(UI.React.Hooks.useTimer)
 
 local COLOR_BG     = Color3.fromHex("0f1117")
 local COLOR_PANEL  = Color3.fromHex("1a1f2e")

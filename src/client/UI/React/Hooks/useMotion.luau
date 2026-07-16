@@ -6,7 +6,7 @@
 ]]
 
 local UI = script:FindFirstAncestor("UI")
-local Common = UI.Common
+local Common = UI.React.Common
 
 local React = require(Common.React)
 local Ripple = require(Common.Ripple)

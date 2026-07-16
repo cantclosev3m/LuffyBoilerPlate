@@ -10,7 +10,7 @@ local player = assert(Players.LocalPlayer, "LocalPlayer not found")
 local playerGui = player:WaitForChild("PlayerGui")
 
 local UI = ReplicatedFirst.UI
-local Common = UI.Common
+local Common = UI.React.Common
 
 local React = require(Common.React)
 local RootState = require(Common.RootState)
@@ -49,7 +49,7 @@ function UIController.Init()
 		task.wait(0.1)
 	end
 
-	for _, mod in UI.Widgets:GetChildren() do
+	for _, mod in UI.React.Widgets:GetChildren() do
 		if not mod:IsA("ModuleScript") then
 			continue
 		end

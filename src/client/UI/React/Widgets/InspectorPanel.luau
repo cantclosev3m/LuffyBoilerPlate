@@ -1,7 +1,7 @@
 --!strict
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local UI = ReplicatedFirst.UI
-local React = require(UI.Common.React)
+local React = require(UI.React.Common.React)
 
 local e = React.createElement
 
@@ -16,6 +16,7 @@ export type Props = {
 	entityName: string,
 	fields: { DebugField },
 	onClose: () -> (),
+	initialPosition: UDim2?,
 }
 
 local PANEL_W = 300
@@ -96,7 +97,6 @@ local function CategorySection(props: { category: string, fields: { DebugField }
 		children["Row_" .. rowIndex] = e(FieldRow, {
 			field = field,
 			index = props.startIndex + rowIndex,
-			key = field.Name,
 		})
 	end
 
@@ -110,7 +110,8 @@ local function CategorySection(props: { category: string, fields: { DebugField }
 end
 
 local function InspectorPanel(props: Props)
-	local position, setPosition = React.useState(UDim2.fromOffset(40, 80))
+	if not props.fields or not props.entityName then return nil :: any end
+	local position, setPosition = React.useState(props.initialPosition or UDim2.fromOffset(40, 80))
 	local dragging, setDragging = React.useState(false)
 	local dragOffset = React.useRef(Vector2.new())
 
@@ -135,7 +136,6 @@ local function InspectorPanel(props: Props)
 			category = cat,
 			fields = fields,
 			startIndex = rowOffset,
-			key = cat,
 			LayoutOrder = i,
 		})
 		rowOffset += #fields
