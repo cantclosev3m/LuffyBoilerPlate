@@ -102,6 +102,22 @@ function Queue.slotOf(id: string, npc: Model): number?
 	return nil
 end
 
+function Queue.slotCount(id: string): number
+	local q = queues[id]
+	return if q then #q.slots else 0
+end
+
+-- Returns true if there is at least one empty slot available.
+function Queue.hasRoom(id: string): boolean
+	local q = queues[id]
+	if not q then return false end
+	local lastOccupied = 0
+	for i, slot in q.slots do
+		if slot.occupant then lastOccupied = i end
+	end
+	return lastOccupied < #q.slots
+end
+
 -- Signal fires with (npc: Model, newSlot: number) when a slot change occurs.
 function Queue.onSlotChanged(id: string): RBXScriptSignal?
 	local q = queues[id]
