@@ -352,6 +352,17 @@ function TeleporterService.Init()
 		playerExited(player)
 	end)
 
+	-- One-way, no reservation needed - unlike doTeleport above (which keeps a party
+	-- together via ReserveServer), returning to the Lobby is a solo trip.
+	TeleporterNetwork.ReturnToLobby:Server():On(function(player)
+		local ok, err = pcall(function()
+			TeleportService:TeleportAsync(PlaceIds.Lobby, { player })
+		end)
+		if not ok then
+			warn("[TeleporterService] ReturnToLobby TeleportAsync failed:", err)
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player)
 		playerExited(player)
 		playerSlot[player] = nil

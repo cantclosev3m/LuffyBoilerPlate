@@ -16,8 +16,13 @@ end)
 -- Client → Server: player manually leaves the queue (no payload)
 local LeaveQueue = Network.Event("Teleporter.LeaveQueue", function() end)
 
+-- Client → Server: player wants to leave the current place and go back to the Lobby
+-- (no payload). Not part of the party-queue flow above - just a direct one-way teleport.
+local ReturnToLobby = Network.Event("Teleporter.ReturnToLobby", function() end)
+
 return {
 	StateUpdate = StateUpdate,
 	SelectPartySize = SelectPartySize,
 	LeaveQueue = LeaveQueue,
+	ReturnToLobby = ReturnToLobby,
 }
