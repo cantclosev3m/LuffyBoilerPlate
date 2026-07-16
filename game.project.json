@@ -18,6 +18,10 @@
 
       "Controllers": {
         "$path": "src/game/client/Controllers"
+      },
+
+      "SharedControllers": {
+        "$path": "src/client-shared/Controllers"
       }
     },
 
@@ -42,6 +46,10 @@
 
       "Server": {
         "$path": "src/game/server"
+      },
+
+      "ServerShared": {
+        "$path": "src/server-shared"
       },
 
       "ServerPackages": {

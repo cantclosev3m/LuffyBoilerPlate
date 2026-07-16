@@ -1,0 +1,14 @@
+# Matches the formatting the codebase already uses, so running stylua on existing files is
+# close to a no-op rather than a reformat-the-world diff:
+#   - tabs      (127 of 128 source files already indent with tabs)
+#   - 120 cols  (only 64 of ~12.9k lines currently exceed it)
+#   - double quotes (1501 double-quoted strings vs 38 single-quoted)
+# .vscode/settings.json already points the editor's stylua extension here.
+column_width = 120
+indent_type = "Tabs"
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"
+collapse_simple_statement = "Never"
+
+[sort_requires]
+enabled = false

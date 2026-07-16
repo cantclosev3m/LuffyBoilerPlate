@@ -13,6 +13,7 @@ A structured Roblox game boilerplate using Rojo, Wally, Selene, and a custom ser
 | [Wally](https://wally.run) | Lua package manager |
 | [wally-package-types](https://github.com/JohnnyMorganz/wally-package-types) | Patches Wally shims with Luau type exports so the LSP works |
 | [Selene](https://kampfkarren.github.io/selene) | Static analysis / linter for Luau |
+| [StyLua](https://github.com/JohnnyMorganz/StyLua) | Formatter for Luau (config: `stylua.toml`) |
 
 ---
 
@@ -23,15 +24,18 @@ Run these four commands in order whenever you clone or pull fresh dependencies:
 ```bash
 rokit install
 wally install
-rojo sourcemap --output sourcemap.json
+rojo sourcemap dev.project.json --output sourcemap.json
 wally-package-types --sourcemap sourcemap.json Packages
 ```
 
 **What each step does:**
-1. `rokit install` — downloads the exact tool versions pinned in `rokit.toml` (rojo, wally, selene, wally-package-types).
+1. `rokit install` — downloads the exact tool versions pinned in `rokit.toml` (rojo, wally, selene, stylua, wally-package-types).
 2. `wally install` — resolves `wally.toml` and populates `Packages/` and `ServerPackages/` with the Lua source.
-3. `rojo sourcemap` — generates `sourcemap.json`, which maps Roblox instance paths to filesystem paths. The Luau LSP uses this to resolve `require()` calls.
+3. `rojo sourcemap` — generates `sourcemap.json`, which maps Roblox instance paths to filesystem paths. The Luau LSP uses this to resolve `require()` calls. Build it from `dev.project.json`, which is what `.vscode/settings.json` points the LSP at and the only config that mounts every tree — a sourcemap from the lobby config would leave the LSP unable to resolve anything game-side.
 4. `wally-package-types` — rewrites each Wally shim (e.g. `Packages/React.lua`) to include proper `export type` declarations. Without this step the LSP cannot resolve types from Wally packages.
+
+> Re-run step 3 whenever you add, move, or rename a file — a stale sourcemap makes the LSP resolve
+> `require`s against a tree that no longer exists.
 
 > Re-run steps 2–4 any time you add, remove, or update a Wally package.
 
@@ -49,32 +53,60 @@ Then connect from the Rojo plugin inside Roblox Studio. Changes to files on disk
 
 ```
 src/
-  client/           → ReplicatedFirst
-    Bootstrapper/   → entry point LocalScript + template scripts
-    Controllers/    → client-side controller modules
-    Modules/        → miscellaneous client modules
-    UI/
-      Common/       → React, ReactRoblox, Ripple, RootState, StoryBuilder wrappers
-      Components/   → reusable React components
-      Hooks/        → custom React hooks (useMotion, useTimer)
-      Widgets/      → top-level UI screens mounted by UIController
+  client/             → ReplicatedFirst — lobby client AND the shared UI/Bootstrapper framework
+    Bootstrapper/     → entry point LocalScript + template scripts   (shared: every place)
+    Controllers/      → lobby-only controller modules
+    Modules/          → miscellaneous client modules
+    UI/                                                              (shared: every place)
+      Juice/          → tag + attribute driven button/popup system
+        Popups/       → per-popup custom handler modules
+      React/
+        Common/       → React, ReactRoblox, Ripple, RootState, StoryBuilder wrappers
+        Hooks/        → custom React hooks (useMotion, useTimer)
+        Widgets/      → top-level React screens mounted by UIController
+      UIJuiceController.luau → CollectionService discovery/wiring for Juice
 
-  server/           → ServerStorage/Server
-    Services/       → server-side service modules
-    Modules/        → miscellaneous server modules
-    main.server.luau → server entry point
+  client-shared/      → ReplicatedFirst/SharedControllers
+    Controllers/      → controllers BOTH places need
 
-  shared/           → ReplicatedStorage/Shared
-    Network/        → Red networking wrapper + edit-mode mock
-    RunContext.luau → environment flags (IsServer, IsStudio, etc.)
-    Signal.luau     → re-exports sleitnick/signal
-    Future.luau     → re-exports red-blox/future
+  game/               → the game place (lobby counterparts live in client/ and server/)
+    client/Controllers/ → game-place controllers
+    server/           → ServerStorage/Server — game-place services, CmdrCommands, Events
 
-  config/           → ReplicatedStorage/Config (game config modules)
+  server/             → ServerStorage/Server — lobby services
+    Services/
+    main.server.luau  → server entry point (scans ServerStorage for *Service)
 
-Packages/           → ReplicatedStorage/Packages (populated by wally)
-ServerPackages/     → ServerStorage/ServerPackages (populated by wally)
+  server-shared/      → ServerStorage/ServerShared
+    Services/         → services BOTH places need (PlayerData, Purchase, DataVersioning, Cmdr)
+
+  shared/             → ReplicatedStorage/Shared
+    NPC/              → flat/functional NPC system (state table + plan runner + behaviors)
+    Round/            → game-loop shared defs (DayConfig, RoundNetwork)
+    PlayerData/       → Schema + Network defs
+    Network/          → Red networking wrapper + edit-mode mock
+    FSM.luau          → generic finite state machine
+    RunContext.luau   → environment flags (IsServer, IsStudio, etc.)
+
+  config/             → ReplicatedStorage/Config (game config modules, Days/, Classes)
+
+Packages/             → ReplicatedStorage/Packages (populated by wally)
+ServerPackages/       → ServerStorage/ServerPackages (populated by wally)
 ```
+
+### Places
+
+| Config | Place | Client trees | Server trees |
+|---|---|---|---|
+| `default.project.json` | Lobby | `src/client` | `src/server` |
+| `game.project.json` | Game | `src/client/{Bootstrapper,UI}` + `src/game/client/Controllers` | `src/game/server` |
+| `dev.project.json` | Combined dev | **both** | **both** |
+
+All three also mount `client-shared`, `server-shared`, `shared`, `config`, and the package folders.
+
+Serve a specific place with `rojo serve game.project.json`. Because the dev place mounts both
+trees at once, **service and controller names must be unique across both places, not just within
+one** — see [Architecture](#architecture).
 
 ---
 
@@ -111,7 +143,13 @@ end
 return MyService
 ```
 
-The file just needs to be named `*Service.luau` and live anywhere under `src/server/`. No registration needed.
+The file just needs to be named `*Service.luau` and live anywhere that maps into `ServerStorage` — `src/server/` (lobby), `src/game/server/` (game), or `src/server-shared/Services/` (both). No registration needed.
+
+> **Names must be unique across both places, not just within one.** The dev place mounts the lobby
+> and game server trees side by side, so two services sharing a name collide there: both get
+> `Init`'d, but the name-keyed registry means only one ever reaches `Start`. The bootstrapper
+> `warn`s when it sees this. If both places need the same service, put one copy in
+> `src/server-shared/Services/` rather than duplicating it.
 
 ---
 
@@ -146,7 +184,11 @@ end
 return MyController
 ```
 
-The file just needs to be named `*Controller.luau` anywhere under `src/client/`. No registration needed.
+The file just needs to be named `*Controller.luau` and live anywhere that maps into `ReplicatedFirst` — `src/client/Controllers/` (lobby), `src/game/client/Controllers/` (game), or `src/client-shared/Controllers/` (both). No registration needed.
+
+> **Names must be unique across both places**, for the same reason as services — except duplicate
+> controllers aren't deduped at all, so both copies fully run `Init` **and** `Start`, twice over.
+> The bootstrapper `warn`s when it sees this. Shared controllers go in `src/client-shared/Controllers/`.
 
 ---
 
@@ -180,11 +222,11 @@ See the [Red documentation](https://github.com/red-blox/red) for the full API.
 
 ## UI system
 
-UI is built with [React-Lua](https://github.com/jsdotlua/react-lua) (`jsdotlua/react`). The `UIController` automatically mounts every widget in `src/client/UI/Widgets/`.
+UI is built with [React-Lua](https://github.com/jsdotlua/react-lua) (`jsdotlua/react`). The `UIController` automatically mounts every widget in `src/client/UI/React/Widgets/`.
 
 ### Widgets
 
-A widget is a `ModuleScript` in `src/client/UI/Widgets/` that returns one of three things:
+A widget is a `ModuleScript` in `src/client/UI/React/Widgets/` that returns one of three things:
 
 | Return type | What UIController does |
 |---|---|
@@ -195,10 +237,10 @@ A widget is a `ModuleScript` in `src/client/UI/Widgets/` that returns one of thr
 **Minimal React widget:**
 
 ```lua
--- src/client/UI/Widgets/HudWidget.luau
+-- src/client/UI/React/Widgets/HudWidget.luau
 --!strict
 local UI = script:FindFirstAncestor("UI")
-local React = require(UI.Common.React)
+local React = require(UI.React.Common.React)
 
 local function HudWidget()
     return React.createElement("TextLabel", {
@@ -220,7 +262,7 @@ Every React root is wrapped in `RootState.Driver`. This provides a React context
 
 ### Common wrappers
 
-`src/client/UI/Common/` contains thin re-export wrappers for the UI packages:
+`src/client/UI/React/Common/` contains thin re-export wrappers for the UI packages:
 
 | File | What it re-exports |
 |---|---|
@@ -234,7 +276,7 @@ Always import from these wrappers, not directly from `Packages`, so you keep one
 
 ### Hooks
 
-`src/client/UI/Hooks/`
+`src/client/UI/React/Hooks/`
 
 - **`useMotion(initialValue)`** — creates a Ripple `Motion` object and returns a React binding that updates at 60 fps as the motion steps. Use this for any spring or tween animation.
 - **`useTimer(framerate, callback, deps)`** — runs `callback(dt)` at the given framerate inside a `useEffect`. Used internally by `useMotion`.
@@ -243,23 +285,26 @@ Always import from these wrappers, not directly from `Packages`, so you keep one
 
 ## Stories (UI development)
 
-The `StoryBuilder` module and `StoryController` let you preview widgets in isolation in Studio without running the full game.
+> **Currently inert.** `StoryBuilder` and the `.story.luau` files still exist, but the
+> `StoryController` that mounted them was removed. Stories are not rendered by anything right now —
+> either re-add a controller that calls `mountStory`, or use a Studio story plugin (Flipbook /
+> UI Labs) pointed at `src/client/UI/React/Widgets/`.
+
+`StoryBuilder` lets you preview widgets in isolation in Studio without running the full game.
 
 **Writing a story:**
 
 ```lua
--- src/client/UI/Widgets/HudWidget.story.luau
+-- src/client/UI/React/Widgets/HudWidget.story.luau
 --!strict
 local UI = script:FindFirstAncestor("UI")
-local StoryBuilder = require(UI.Common.StoryBuilder)
+local StoryBuilder = require(UI.React.Common.StoryBuilder)
 local HudWidget = require(script.Parent:WaitForChild("HudWidget"))
 
 return StoryBuilder.Custom(HudWidget, {
     -- initial props
 })
 ```
-
-`StoryController` calls `mountStory("HudWidget.story")` on startup (edit the file to choose which story to preview). The returned callable mounts/unmounts the story into a `ScreenGui` in `PlayerGui`.
 
 `StoryBuilder` also supports reactive props via `StoryBuilder.Binding(initialValue)` — values are stored as instance attributes so you can tweak them live in Studio's Properties panel while the story is mounted.
 
@@ -311,7 +356,7 @@ return StoryBuilder.Custom(HudWidget, {
    rojo sourcemap --output sourcemap.json
    wally-package-types --sourcemap sourcemap.json Packages
    ```
-3. Require it through a wrapper in `src/shared/` or `src/client/UI/Common/` so the rest of the codebase has a single import path.
+3. Require it through a wrapper in `src/shared/` or `src/client/UI/React/Common/` so the rest of the codebase has a single import path.
 
 ---
 
@@ -322,3 +367,14 @@ selene src
 ```
 
 Config is in `selene.toml` (`std = "roblox+luau"`, `allow_unused_self = true`). The Roblox standard library definitions live in `roblox.yml` (generated by `selene generate-roblox-std` — re-run this when Roblox updates APIs).
+
+## Formatting
+
+```bash
+stylua --check src   # report without writing
+stylua src           # format in place
+```
+
+Config is in `stylua.toml` — tabs, 120 columns, double quotes, chosen to match the formatting the
+codebase already uses so it stays close to a no-op on existing files. `.vscode/settings.json`
+already points the editor's StyLua extension at it.

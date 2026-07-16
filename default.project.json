@@ -6,7 +6,11 @@
     "$className": "DataModel",
 
     "ReplicatedFirst": {
-      "$path": "src/client"
+      "$path": "src/client",
+
+      "SharedControllers": {
+        "$path": "src/client-shared/Controllers"
+      }
     },
 
     "ReplicatedStorage": {
@@ -28,6 +32,10 @@
     "ServerStorage": {
       "Server": {
         "$path": "src/server"
+      },
+
+      "ServerShared": {
+        "$path": "src/server-shared"
       },
 
       "ServerPackages": {

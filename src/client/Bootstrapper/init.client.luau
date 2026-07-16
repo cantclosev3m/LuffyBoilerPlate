@@ -68,6 +68,13 @@ local startEvent = Instance.new("BindableEvent")
 startEvent.Parent = ReplicatedFirst
 startEvent.Name = "StartEvent"
 
+-- Unlike services, duplicate controllers aren't deduped — every match gets its own injected
+-- boot script, so a name used twice means that controller is required, Init'd and Start'd
+-- twice over. Easy to cause by accident: dev.project.json mounts the lobby and game client
+-- trees side by side, so a name only has to be unique across BOTH places, not within one.
+-- Shared controllers belong in src/client-shared/Controllers, which every place mounts once.
+local controllerPaths: { [string]: string } = {}
+
 for _, desc in ReplicatedFirst:GetDescendants() do
 	if desc:IsA("ModuleScript") then
 		local name = desc.Name
@@ -75,6 +82,16 @@ for _, desc in ReplicatedFirst:GetDescendants() do
 		if not name:match("Controller$") then
 			continue
 		end
+
+		if controllerPaths[name] then
+			warn(
+				`[Bootstrap] Duplicate controller name "{name}":\n`
+					.. `    {controllerPaths[name]}\n`
+					.. `    {desc:GetFullName()}\n`
+					.. `  Both will run Init and Start. Rename one, or move the shared copy to client-shared/Controllers.`
+			)
+		end
+		controllerPaths[name] = desc:GetFullName()
 
 		local boot: Script = controller:Clone()
 		boot.Disabled = false

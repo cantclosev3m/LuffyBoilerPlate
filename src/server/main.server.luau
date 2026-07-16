@@ -13,6 +13,14 @@ local Services = {} :: {
 	[string]: Service,
 }
 
+-- Services are keyed by name, so two modules sharing one name means the second silently
+-- replaces the first and only one of them ever reaches Start (both still get Init'd, which
+-- is worse — half-applied duplicate setup). That is easy to cause by accident: dev.project
+-- .json mounts the lobby and game server trees side by side, so a name only has to be unique
+-- across BOTH places, not within one. Warn rather than error — a duplicate is recoverable,
+-- and erroring here would take the whole server down at boot.
+local servicePaths: { [string]: string } = {}
+
 for _, desc in ServerStorage:GetDescendants() do
 	if desc:IsA("ModuleScript") then
 		local name = desc.Name
@@ -20,6 +28,16 @@ for _, desc in ServerStorage:GetDescendants() do
 		if not name:match("Service$") then
 			continue
 		end
+
+		if servicePaths[name] then
+			warn(
+				`[Bootstrap] Duplicate service name "{name}":\n`
+					.. `    {servicePaths[name]}\n`
+					.. `    {desc:GetFullName()}\n`
+					.. `  Both will Init, but only one will Start. Rename one, or move the shared copy to ServerShared.`
+			)
+		end
+		servicePaths[name] = desc:GetFullName()
 
 		local success, service = xpcall(require, function(err)
 			error(`!! FATAL ERROR REQUIRING SERVICE {desc:GetFullName()}\n{err}\n{debug.traceback()}`)
