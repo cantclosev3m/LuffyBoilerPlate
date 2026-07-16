@@ -14,7 +14,6 @@ rojo sourcemap dev.project.json --output sourcemap.json # LSP needs this
 wally-package-types --sourcemap sourcemap.json Packages # type exports for Wally shims
 
 selene src                                             # lint (currently 0 errors, 46 warnings)
-stylua src                                             # format (config: stylua.toml)
 rojo serve dev.project.json                            # sync to Studio
 ```
 
@@ -112,6 +111,20 @@ same module, it belongs in `server-shared`/`client-shared` — do not copy it.
   `ClassController` + the Classes popup.
 - **`--!strict`** on new files.
 - Match surrounding style: tabs, double quotes, comments explain *why* not *what*.
+- **Do not run `stylua src`.** StyLua is pinned and configured, but the codebase is deliberately
+  **not** StyLua-formatted and adopting it is an explicitly declined decision (2026-07-15).
+  Running it across `src` reformats 57 of 132 files (~1.6k lines) — chiefly by collapsing the
+  aligned-column table style used intentionally in 24 files, which StyLua cannot preserve:
+
+  ```lua
+  -- kept (house style)                          -- what stylua would do
+  { Name = "Behavior",   Value = "JoinQueue" },  { Name = "Behavior", Value = "JoinQueue" },
+  { Name = "PlanDepth",  Value = "1"         },  { Name = "PlanDepth", Value = "1" },
+  ```
+
+  It's available for deliberate use on a **single new file** (`stylua path/to/File.luau`).
+  Format-on-save is intentionally not enabled. `src/shared/Spr.luau` is vendored third-party and
+  is excluded via `.styluaignore` — never reformat it, it must stay diffable against upstream.
 
 ## Known-incomplete (scaffolded, not bugs)
 

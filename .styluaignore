@@ -1,0 +1,3 @@
+# Vendored third-party source — keep byte-identical to upstream so it stays diffable
+# against the original and updates can be dropped in cleanly.
+src/shared/Spr.luau

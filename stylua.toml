@@ -1,9 +1,13 @@
-# Matches the formatting the codebase already uses, so running stylua on existing files is
-# close to a no-op rather than a reformat-the-world diff:
-#   - tabs      (127 of 128 source files already indent with tabs)
-#   - 120 cols  (only 64 of ~12.9k lines currently exceed it)
-#   - double quotes (1501 double-quoted strings vs 38 single-quoted)
-# .vscode/settings.json already points the editor's stylua extension here.
+# Settings chosen to match the house style: tabs, 120 columns, double quotes.
+#
+# NOTE: the codebase is deliberately NOT StyLua-formatted, and `stylua src` should not be run.
+# These settings agree with how the code is written at the token level, but StyLua still rewrites
+# 57 of 132 files (~1.6k lines) because it collapses the aligned-column table literals used
+# intentionally throughout — something no StyLua setting can preserve. Adopting it was considered
+# and declined; see the Formatting section in README.md.
+#
+# The tool is kept for deliberate use on an individual new file: `stylua path/to/NewFile.luau`.
+# Format-on-save is intentionally not enabled in .vscode/settings.json.
 column_width = 120
 indent_type = "Tabs"
 quote_style = "AutoPreferDouble"

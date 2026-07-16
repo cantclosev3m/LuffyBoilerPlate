@@ -370,11 +370,26 @@ Config is in `selene.toml` (`std = "roblox+luau"`, `allow_unused_self = true`). 
 
 ## Formatting
 
-```bash
-stylua --check src   # report without writing
-stylua src           # format in place
+StyLua is pinned and configured, but **the codebase is deliberately not StyLua-formatted** — do
+not run `stylua src`.
+
+Formatting is hand-maintained: tabs, 120 columns, double quotes. Much of the codebase uses aligned
+columns in table literals, which StyLua cannot preserve — it would collapse them:
+
+```lua
+-- house style                                   -- what stylua produces
+{ Name = "Behavior",   Value = "JoinQueue" },    { Name = "Behavior", Value = "JoinQueue" },
+{ Name = "PlanDepth",  Value = "1"         },    { Name = "PlanDepth", Value = "1" },
 ```
 
-Config is in `stylua.toml` — tabs, 120 columns, double quotes, chosen to match the formatting the
-codebase already uses so it stays close to a no-op on existing files. `.vscode/settings.json`
-already points the editor's StyLua extension at it.
+Running it across `src` reformats 57 of 132 files (~1.6k lines), almost entirely for that reason.
+Adopting it was considered and declined; the tool is kept for deliberate use on an individual new
+file:
+
+```bash
+stylua path/to/NewFile.luau
+```
+
+Config is in `stylua.toml`. Format-on-save is intentionally not enabled in `.vscode/settings.json`,
+so nothing is reformatted unless you invoke it. `src/shared/Spr.luau` is vendored third-party and
+is excluded via `.styluaignore` so it stays byte-identical to upstream.
