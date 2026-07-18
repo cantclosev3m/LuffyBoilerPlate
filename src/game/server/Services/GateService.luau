@@ -32,11 +32,15 @@ function GateService.Init()
 	cd.MouseClick:Connect(function(player: Player)
 		if not isRoundActive() then return end
 
-		local model, entry = NPCSpawnerService.getAtGateFront()
-		if model and entry then
-			ScoringService.onGateResult(player, entry.infected)
-		end
+		-- Same rule as ButtonStationService.onAccept: no scoring (or release) until the
+		-- front NPC has physically finished walking to slot 1 — otherwise mashing the gate
+		-- farms points off NPCs that are still on their way up the queue.
+		if not Queue.isFrontReady(QUEUE_ID) then return end
 
+		local model, entry = NPCSpawnerService.getAtGateFront()
+		if not (model and entry) then return end
+
+		ScoringService.onGateResult(player, entry.infected)
 		Queue.releaseGate(QUEUE_ID)
 	end)
 end

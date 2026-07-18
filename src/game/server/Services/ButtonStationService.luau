@@ -111,18 +111,34 @@ local function isRoundActive(): boolean
 end
 
 local function onAccept(player: Player, queueId: string)
-	local model, entry = NPCSpawnerService.getAtFrontOf(queueId)
-	if model and entry then
-		ScoringService.onGateResult(player, entry.infected)
-		-- Clear before releasing: once the gate opens this NPC walks off and stops being the
-		-- front of the queue, so there'd be no handle on it to un-highlight afterwards.
-		setRejected(model, false)
+	-- Slot 1 is assigned logically the instant the previous NPC leaves, while its successor
+	-- is still walking up. Requiring physical arrival is what stops button-mashing from
+	-- farming score off an NPC that hasn't reached the front yet: isFrontReady flips false
+	-- the moment releaseGate consumes it, so repeat presses do nothing until the next NPC
+	-- finishes its walk.
+	if not Queue.isFrontReady(queueId) then
+		return
 	end
 
+	local model, entry = NPCSpawnerService.getAtFrontOf(queueId)
+	if not (model and entry) then
+		return
+	end
+
+	ScoringService.onGateResult(player, entry.infected)
+	-- Clear before releasing: once the gate opens this NPC walks off and stops being the
+	-- front of the queue, so there'd be no handle on it to un-highlight afterwards.
+	setRejected(model, false)
 	Queue.releaseGate(queueId)
 end
 
 local function onReject(_player: Player, queueId: string)
+	-- Same arrival rule as Accept: an NPC can only be marked once it has actually
+	-- finished walking to the front.
+	if not Queue.isFrontReady(queueId) then
+		return
+	end
+
 	local model = NPCSpawnerService.getAtFrontOf(queueId)
 	if model then
 		setRejected(model, true)

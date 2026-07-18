@@ -15,6 +15,7 @@ type Slot = {
 type QueueData = {
 	slots: { Slot },
 	gated: boolean,
+	frontArrived: boolean,
 	slotChanged: BindableEvent,
 	gateOpened: BindableEvent,
 }
@@ -32,6 +33,7 @@ function Queue.register(config: QueueConfig)
 	queues[config.id] = {
 		slots = slots,
 		gated = config.gated or false,
+		frontArrived = false,
 		slotChanged = Instance.new("BindableEvent"),
 		gateOpened = Instance.new("BindableEvent"),
 	}
@@ -61,6 +63,10 @@ function Queue.leave(id: string, npc: Model)
 	end
 	if not found then return end
 	q.slots[found].occupant = nil
+	-- Whoever shifts into slot 1 (or nobody) hasn't physically walked there yet.
+	if found == 1 then
+		q.frontArrived = false
+	end
 	for i = found + 1, #q.slots do
 		local behind = q.slots[i].occupant
 		if behind then
@@ -74,7 +80,30 @@ end
 -- Open the gate, releasing the NPC at slot 1.
 function Queue.releaseGate(id: string)
 	local q = queues[id]
-	if q then q.gateOpened:Fire() end
+	if not q then return end
+	-- Consume the arrival flag synchronously, before the (possibly deferred) event handlers
+	-- run: the front NPC is departing, so a second press landing in the same frame must
+	-- already see the front as not ready rather than double-scoring the same NPC.
+	q.frontArrived = false
+	q.gateOpened:Fire()
+end
+
+-- Called by the queueing behavior once the slot-1 occupant has physically finished
+-- walking to the slot. Ignored if that NPC has since lost the front spot.
+function Queue.markFrontArrived(id: string, npc: Model)
+	local q = queues[id]
+	if q and q.slots[1] and q.slots[1].occupant == npc then
+		q.frontArrived = true
+	end
+end
+
+-- True only when slot 1 is occupied AND that NPC has finished its walk to the slot.
+-- Anything acting on "the NPC at the front" (scoring a gate press, marking for reject)
+-- must check this: slot 1 is assigned logically the instant the previous NPC leaves,
+-- long before the next one physically arrives.
+function Queue.isFrontReady(id: string): boolean
+	local q = queues[id]
+	return q ~= nil and q.slots[1] ~= nil and q.slots[1].occupant ~= nil and q.frontArrived
 end
 
 function Queue.isAtFront(id: string, npc: Model): boolean
@@ -91,6 +120,27 @@ function Queue.slotPosition(id: string, slot: number): Vector3?
 	local q = queues[id]
 	if not q or not q.slots[slot] then return nil end
 	return q.slots[slot].position
+end
+
+-- Horizontal direction an NPC standing at `slot` should face: toward the next slot ahead
+-- of it, or — at slot 1, where there is no slot ahead — onward along the queue, extrapolated
+-- from the slot 2 → slot 1 direction. nil when there is no meaningful direction (single-slot
+-- queue, or coincident slot positions).
+function Queue.slotFacing(id: string, slot: number): Vector3?
+	local q = queues[id]
+	if not q or not q.slots[slot] then return nil end
+	local here = q.slots[slot].position
+	local target: Vector3
+	if slot > 1 then
+		target = q.slots[slot - 1].position
+	elseif q.slots[2] then
+		target = here + (here - q.slots[2].position)
+	else
+		return nil
+	end
+	local flat = (target - here) * Vector3.new(1, 0, 1)
+	if flat.Magnitude < 1e-3 then return nil end
+	return flat.Unit
 end
 
 function Queue.slotOf(id: string, npc: Model): number?
@@ -169,8 +219,9 @@ function Queue.createDebugProvider(id: string): { GetDebugFields: () -> { DebugF
 			end
 
 			local fields: { DebugField } = {
-				{ Name = "Occupants", Value = occupied .. "/" .. #q.slots, Category = "Queue" },
-				{ Name = "Gated",     Value = tostring(q.gated),           Category = "Queue" },
+				{ Name = "Occupants",    Value = occupied .. "/" .. #q.slots,  Category = "Queue" },
+				{ Name = "Gated",        Value = tostring(q.gated),            Category = "Queue" },
+				{ Name = "FrontArrived", Value = tostring(q.frontArrived),     Category = "Queue" },
 			}
 
 			for i, slot in q.slots do

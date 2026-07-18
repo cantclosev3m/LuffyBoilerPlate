@@ -1,5 +1,7 @@
 --!strict
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -21,6 +23,14 @@ export type NPCEntry = {
 }
 
 local QUEUE_ID = "main"
+
+-- NPCs must not be shoved off their queue slots (or body-blocked) by players, and queue
+-- neighbours shouldn't jostle each other either. Both groups still collide with Default:
+-- the floor lives there, and so does the metal detector's trigger volume — collision
+-- filtering also suppresses Touched events, so an NPC group that ignored Default would
+-- silently stop the detector scanning (and drop NPCs through the map).
+local NPC_GROUP = "NPC"
+local PLAYER_GROUP = "PlayerCharacter"
 
 -- Every spawned NPC is tagged so the client-side XRay tool picks it up, and pointed at the
 -- Default rig so all variants read identically through the tool. See XRay/init.luau.
@@ -100,7 +110,8 @@ local function spawnNPC(npcType: string, infected: boolean)
 	-- a character rig should be anchored at runtime.
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
-			(part :: BasePart).Anchored = false
+			(part :: BasePart).Anchored = false;
+			(part :: BasePart).CollisionGroup = NPC_GROUP
 		end
 	end
 
@@ -182,6 +193,42 @@ local function spawnNPC(npcType: string, infected: boolean)
 			end,
 		},
 	})
+end
+
+-- ── Collision groups ──────────────────────────────────────────────────────────
+
+local function assignCharacterGroup(character: Model)
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			(part :: BasePart).CollisionGroup = PLAYER_GROUP
+		end
+	end
+	-- Accessories and tools weld in after CharacterAdded fires; without this a late-added
+	-- handle sits in Default and still shoves NPCs around.
+	character.DescendantAdded:Connect(function(desc)
+		if desc:IsA("BasePart") then
+			(desc :: BasePart).CollisionGroup = PLAYER_GROUP
+		end
+	end)
+end
+
+local function setupCollisionGroups()
+	PhysicsService:RegisterCollisionGroup(NPC_GROUP)
+	PhysicsService:RegisterCollisionGroup(PLAYER_GROUP)
+	PhysicsService:CollisionGroupSetCollidable(NPC_GROUP, PLAYER_GROUP, false)
+	PhysicsService:CollisionGroupSetCollidable(NPC_GROUP, NPC_GROUP, false)
+
+	local function onPlayer(player: Player)
+		player.CharacterAdded:Connect(assignCharacterGroup)
+		if player.Character then
+			assignCharacterGroup(player.Character)
+		end
+	end
+
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
 end
 
 -- ── Weighted pool pick ────────────────────────────────────────────────────────
@@ -289,6 +336,8 @@ end
 -- ── Init / Start ──────────────────────────────────────────────────────────────
 
 function NPCSpawnerService.Init()
+	setupCollisionGroups()
+
 	local queueFolder = workspace:WaitForChild("Queue") :: Folder
 	local numbered: { [number]: BasePart } = {}
 	local maxN = 0

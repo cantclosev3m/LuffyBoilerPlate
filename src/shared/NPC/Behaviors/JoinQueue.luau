@@ -1,11 +1,15 @@
 --!strict
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local NPC   = require(script.Parent.Parent.NPC)
 local Nav   = require(script.Parent.Parent.Nav)
 local Queue = require(script.Parent.Parent.Queue)
 
 local PROXIMITY = 3
 local FLAT = Vector3.new(1, 0, 1)
+
+-- Quick enough that the turn reads as the NPC settling into place, slow enough not to snap.
+local FACE_TWEEN = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 -- Unified queue behavior. Fully event/signal driven — no polling loops.
 -- run() returns after wiring up connections; complete() is called later by finish().
@@ -53,11 +57,37 @@ return function(queueId: string, minGateWait: number?): NPC.Behavior
 			local conns: { RBXScriptConnection } = {}
 			local heartbeatConn: RBXScriptConnection?
 			local delayThread: thread?
+			local facingTween: Tween?
 			local finished = false
+
+			-- Must run before any new MoveTo: the tween writes the root CFrame every frame,
+			-- so left alive it would pin the NPC in place and fight the walk.
+			local function stopFacing()
+				if facingTween then
+					facingTween:Cancel()
+					facingTween = nil
+				end
+			end
+
+			-- Turn in place to face the queue's onward direction. Only called once the
+			-- humanoid has stopped at its slot, so pinning the position for the tween's
+			-- duration is safe.
+			local function faceNextWaypoint(atSlot: number)
+				local dir = Queue.slotFacing(queueId, atSlot)
+				if not dir then return end
+				stopFacing()
+				local pos = state.hrp.Position
+				local tween = TweenService:Create(state.hrp, FACE_TWEEN, {
+					CFrame = CFrame.lookAt(pos, pos + dir),
+				})
+				facingTween = tween
+				tween:Play()
+			end
 
 			local function cleanup()
 				for _, c in conns do c:Disconnect() end
 				table.clear(conns)
+				stopFacing()
 				if heartbeatConn then
 					heartbeatConn:Disconnect()
 					heartbeatConn = nil
@@ -92,6 +122,9 @@ return function(queueId: string, minGateWait: number?): NPC.Behavior
 				if finished then return end
 				arrivedAtFront   = true
 				frontArrivalTime = tick()
+				-- Published to the queue so gate/station presses can tell a physically
+				-- present front NPC from one that merely owns slot 1 while still walking.
+				Queue.markFrontArrived(queueId, state.npc)
 				if not Queue.isGated(queueId) then
 					finish(false)
 				end
@@ -132,15 +165,25 @@ return function(queueId: string, minGateWait: number?): NPC.Behavior
 					if not inEntryWalk then
 						local pos = Queue.slotPosition(queueId, newSlot)
 						if pos then
+							stopFacing()
 							state.humanoid:MoveTo(pos)
-							if newSlot == 1 then
-								task.spawn(function()
-									local reached = state.humanoid.MoveToFinished:Wait()
-									if reached and not finished and targetSlot == 1 then
-										onArrivedAtFront()
-									end
-								end)
-							end
+							task.spawn(function()
+								local reached = state.humanoid.MoveToFinished:Wait()
+								-- targetSlot check: a further shift re-issued MoveTo, and
+								-- its own thread owns the eventual arrival.
+								if not reached or finished or targetSlot ~= newSlot then
+									return
+								end
+								if newSlot == 1 then
+									onArrivedAtFront()
+								end
+								-- Re-check: on an ungated queue onArrivedAtFront finishes the
+								-- behavior, and a tween started after cleanup would leak and
+								-- pin the NPC against the next behavior's walk.
+								if not finished then
+									faceNextWaypoint(newSlot)
+								end
+							end)
 						end
 					end
 				end))
@@ -155,6 +198,14 @@ return function(queueId: string, minGateWait: number?): NPC.Behavior
 				if targetSlot == 1 then
 					onArrivedAtFront()
 				end
+				-- The final MoveTo to the target slot is still in flight here (endEntryWalk
+				-- fires on proximity); face the queue direction once the walk actually stops.
+				task.spawn(function()
+					local reached = state.humanoid.MoveToFinished:Wait()
+					if reached and not finished then
+						faceNextWaypoint(targetSlot)
+					end
+				end)
 			end
 
 			local function issueCheckpoint()
