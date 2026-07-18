@@ -38,7 +38,7 @@ register("ButtonSize", {
 		Spr.target(button, Config.Springs.Button.damping, Config.Springs.Button.frequency, {
 			Size = punchTarget,
 		})
-		Sounds.Play("Click")
+		Sounds.Play(Sounds.Click)
 
 		state.PendingTask = task.delay(Config.PunchDelay, function()
 			state.PendingTask = nil

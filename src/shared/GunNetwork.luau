@@ -16,6 +16,14 @@ local RequestReload = Network.Event("Gun.RequestReload", function(gunName)
 	return gunName
 end)
 
+-- Client → Server (Studio only): toggle a REAL Tool for the debug F-key equip, so the
+-- authoritative fire/reload/ammo path works the same as production. Empty string unequips.
+-- The server honours this only under RunContext.IsStudio.
+local DebugEquip = Network.Event("Gun.DebugEquip", function(gunName)
+	assert(type(gunName) == "string", "string expected for gunName")
+	return gunName
+end)
+
 -- Server → Client: reload has been accepted; play the animation for this duration
 local ReloadStart = Network.Event("Gun.ReloadStart", function(reloadTime)
 	assert(type(reloadTime) == "number", "number expected for reloadTime")
@@ -35,10 +43,22 @@ local HitEffect = Network.Event("Gun.HitEffect", function(position, normal)
 	return position, normal
 end)
 
+-- Server → the shooter only: your shot damaged a humanoid. Drives the hitmarker.
+--
+-- Distinct from HitEffect, which goes to everyone and fires for any surface a shot lands on,
+-- including walls. A hitmarker must only appear for the player who did the damage, and only
+-- when something damageable was actually hit — so it needs its own event rather than a filter
+-- on the broadcast one.
+local Hit = Network.Event("Gun.Hit", function()
+	return
+end)
+
 return {
 	Fire = Fire,
 	RequestReload = RequestReload,
+	DebugEquip = DebugEquip,
 	ReloadStart = ReloadStart,
 	AmmoUpdate = AmmoUpdate,
 	HitEffect = HitEffect,
+	Hit = Hit,
 }

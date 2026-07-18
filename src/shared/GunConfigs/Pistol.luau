@@ -2,7 +2,7 @@
 return {
 	displayName = "Pistol",
 	damage = 45,
-	fireRate = 0.3,
+	fireRate = 0.22,
 	magazineSize = 7,
 	reloadTime = 2.5,
 	range = 500,

@@ -9,6 +9,7 @@ local GunController = {}
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local ContentProvider = game:GetService("ContentProvider")
 
 local Shared = game.ReplicatedStorage.Shared
 local RunContext = require(Shared.RunContext)
@@ -18,6 +19,14 @@ local GunConfigs = require(Shared.GunConfigs)
 local GunViewModel = require(script.GunViewModel)
 
 local player = Players.LocalPlayer
+
+-- Extra grace over the server's reloadTime before the client gives up on a reload.
+local RELOAD_TIMEOUT_BUFFER = 1
+
+-- Semi-auto input buffer: a click landing within this many seconds of the fire cooldown
+-- expiring is queued and fired the moment it does, instead of being silently dropped.
+-- Without it, spam-clicking eats a chunk of your clicks with zero feedback.
+local FIRE_INPUT_BUFFER = 0.1
 
 -- ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -31,11 +40,89 @@ type ActiveGun = {
 	isReloading: boolean, -- gate to prevent sending duplicate reload requests
 	lastFire: number,
 	fireHeld: boolean,
+	queuedShot: boolean, -- a buffered click waiting for the fire cooldown to expire
+}
+
+-- What the UI is allowed to see. Deliberately a flat snapshot rather than the ActiveGun
+-- itself: subscribers get no handle on the viewmodel or the fire timers, so GunUIController
+-- can't accidentally drive the gun.
+export type GunInfo = {
+	name: string,
+	displayName: string,
+	ammo: number,
+	magazineSize: number,
+	isReloading: boolean,
 }
 
 -- ─── State ───────────────────────────────────────────────────────────────────
 
 local activeGun: ActiveGun? = nil
+
+-- Which gun the Studio F-key debug toggle equips; V cycles it through debugGunList().
+local debugGunName = "Pistol"
+
+local listeners: { (info: GunInfo?) -> () } = {}
+
+-- Guns that can actually be debug-equipped: a config alone isn't enough, the viewmodel of
+-- the same name must exist too or GunViewModel.new asserts on equip (e.g. "Desert Eagle"
+-- has a config but no model). Recomputed per press so it tracks whatever is in Studio.
+local function debugGunList(): { string }
+	local resources = game.ReplicatedStorage:FindFirstChild("Resources")
+	local viewModelGuns = if resources then resources:FindFirstChild("ViewModelGuns") else nil
+	local list: { string } = {}
+	if viewModelGuns then
+		for name in GunConfigs do
+			if viewModelGuns:FindFirstChild(name) then
+				table.insert(list, name)
+			end
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+local function snapshot(): GunInfo?
+	local gun = activeGun
+	if not gun then
+		return nil
+	end
+	return {
+		name = gun.name,
+		displayName = gun.config.displayName,
+		ammo = gun.ammo,
+		magazineSize = gun.config.magazineSize,
+		isReloading = gun.isReloading,
+	}
+end
+
+-- Fired on every equip, unequip, ammo change and reload transition — anything the UI draws.
+-- Cheap enough to call liberally: it's a table alloc and a few calls, only while a gun is
+-- held, and it beats the alternative of the UI polling ammo every frame.
+local function notify()
+	local info = snapshot()
+	for _, cb in listeners do
+		cb(info)
+	end
+end
+
+-- The currently held gun, or nil. Same shape the onChange callback receives.
+function GunController.getActive(): GunInfo?
+	return snapshot()
+end
+
+-- Subscribe to gun state. Fires immediately with the current state so a late subscriber
+-- doesn't sit blank until the next change. Returns a disconnect function.
+function GunController.onChange(cb: (info: GunInfo?) -> ()): () -> ()
+	table.insert(listeners, cb)
+	cb(snapshot())
+
+	return function()
+		local index = table.find(listeners, cb)
+		if index then
+			table.remove(listeners, index)
+		end
+	end
+end
 
 -- ─── Gun lifecycle ────────────────────────────────────────────────────────────
 
@@ -59,9 +146,11 @@ local function equipGun(name: string)
 		isReloading = false,
 		lastFire = 0,
 		fireHeld = false,
+		queuedShot = false,
 	}
 
 	vm:PlayEquip()
+	notify()
 end
 
 local function unequipGun()
@@ -70,6 +159,7 @@ local function unequipGun()
 	end
 	activeGun.viewmodel:Destroy()
 	activeGun = nil
+	notify()
 end
 
 -- ─── Fire / reload ────────────────────────────────────────────────────────────
@@ -88,8 +178,20 @@ local function doReload()
 
 	-- Mark locally so we don't send duplicate requests before the server responds
 	gun.isReloading = true
+	notify()
 	GunNetwork.RequestReload:Client():Fire(gun.name)
 	-- Animation and ammo update happen when ReloadStart / AmmoUpdate arrive from server
+
+	-- Safety net: if the server never confirms (rejected request, dropped packet), release
+	-- the reload gate so the gun can't lock up. Normal completion clears isReloading via
+	-- AmmoUpdate well before this fires, making it a no-op in the happy path.
+	task.delay(gun.config.reloadTime + RELOAD_TIMEOUT_BUFFER, function()
+		if activeGun == gun and gun.isReloading then
+			warn("[GunController] Reload timed out with no server confirmation for", gun.name)
+			gun.isReloading = false
+			notify()
+		end
+	end)
 end
 
 local function doFire()
@@ -107,7 +209,21 @@ local function doFire()
 		return
 	end
 
-	if os.clock() - gun.lastFire < gun.config.fireRate then
+	local sinceLast = os.clock() - gun.lastFire
+	if sinceLast < gun.config.fireRate then
+		-- Semi-auto only: buffer a click that lands just before the cooldown expires so
+		-- spam-clicking doesn't drop shots. Automatics don't need it — Heartbeat re-attempts
+		-- every frame while held, and buffering there would double-fire.
+		local remaining = gun.config.fireRate - sinceLast
+		if not gun.config.automatic and remaining <= FIRE_INPUT_BUFFER and not gun.queuedShot then
+			gun.queuedShot = true
+			task.delay(remaining, function()
+				if activeGun == gun then
+					gun.queuedShot = false
+					doFire()
+				end
+			end)
+		end
 		return
 	end
 
@@ -120,6 +236,7 @@ local function doFire()
 	gun.ammo -= 1
 	gun.lastFire = os.clock()
 	gun.viewmodel:PlayFire()
+	notify()
 
 	local origin = camera.CFrame.Position
 	local direction = camera.CFrame.LookVector * gun.config.range
@@ -150,10 +267,18 @@ local function onInputBegan(input: InputObject, gameProcessed: boolean)
 	elseif input.KeyCode == Enum.KeyCode.R then
 		doReload()
 	elseif RunContext.IsStudio and input.KeyCode == Enum.KeyCode.F then
-		if activeGun then
-			unequipGun()
-		else
-			equipGun("Pistol")
+		-- Toggle a REAL server Tool rather than equipping client-side only, so reload/ammo
+		-- run through the authoritative path. watchCharacter reacts to the Tool appearing
+		-- (equip) or being removed (unequip); we don't touch activeGun directly here.
+		GunNetwork.DebugEquip:Client():Fire(if activeGun then "" else debugGunName)
+	elseif RunContext.IsStudio and input.KeyCode == Enum.KeyCode.V then
+		-- Cycle to the next gun (alphabetical, wraps). Equips immediately: the server clears
+		-- the old Tool and parents the new one, and watchCharacter handles the swap.
+		local list = debugGunList()
+		if #list > 0 then
+			local currentIndex = table.find(list, if activeGun then activeGun.name else debugGunName)
+			debugGunName = list[if currentIndex then currentIndex % #list + 1 else 1]
+			GunNetwork.DebugEquip:Client():Fire(debugGunName)
 		end
 	end
 end
@@ -191,7 +316,39 @@ end
 
 -- ─── Lifecycle ────────────────────────────────────────────────────────────────
 
+-- Warm the animation cache so the first equip plays instantly. Without this, the equip
+-- animation streams in only after the viewmodel spawns, so the arms sit in the rig's bind
+-- pose for a beat and then snap into the animation. Yields, so run it off the boot thread.
+local function preloadViewModelAnimations()
+	local resources = game.ReplicatedStorage:FindFirstChild("Resources")
+	local viewModelGuns = resources and resources:FindFirstChild("ViewModelGuns")
+	if not viewModelGuns then
+		return
+	end
+
+	local assets: { Instance } = {}
+	for _, gun in viewModelGuns:GetChildren() do
+		local animFolder = gun:FindFirstChild("Animations")
+		if animFolder then
+			for _, obj in animFolder:GetChildren() do
+				-- Unpublished animations (empty id) would make the whole PreloadAsync batch throw.
+				if obj:IsA("Animation") and obj.AnimationId ~= "" then
+					table.insert(assets, obj)
+				end
+			end
+		end
+	end
+
+	if #assets > 0 then
+		pcall(function()
+			ContentProvider:PreloadAsync(assets)
+		end)
+	end
+end
+
 function GunController.Init()
+	task.spawn(preloadViewModelAnimations)
+
 	-- Automatic weapons: keep firing while mouse is held
 	RunService.Heartbeat:Connect(function()
 		if not activeGun then
@@ -219,6 +376,7 @@ function GunController.Init()
 		end
 		activeGun.ammo = ammo
 		activeGun.isReloading = false
+		notify()
 	end)
 
 	GunNetwork.HitEffect:Client():On(function(position: Vector3, normal: Vector3)

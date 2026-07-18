@@ -1,46 +1,40 @@
 --!strict
 -- XRaySync — clones character Models into a WorldModel for viewport rendering.
--- Parts are made invisible; a Highlight drives the xray visual.
 -- Motor6D transforms are mirrored each RenderStepped so animations play through.
+--
+-- Clones render as-is: no recolouring, no Neon, no forced transparency. The viewport's own
+-- Ambient/LightColor supply the xray look (see init.luau) — restyling every part on top of
+-- that just fought it. Anything a clone should look like belongs in the rig itself or in the
+-- onCloneAdded hook, not here.
 local RunService = game:GetService("RunService")
 
--- If a tagged Model has an "XRayRig" string attribute, that rig is cloned from
--- Resources/XRayRigs instead of the source model. The rig must share the same
--- Motor6D names and HumanoidRootPart as the source.
-local XRAY_RIGS: Instance? = nil
-do
-	local resources = game.ReplicatedStorage:FindFirstChild("Resources")
-	if resources then
-		XRAY_RIGS = resources:FindFirstChild("XRayRigs")
-	end
-end
+-- If a tagged Model has an "XRayRig" string attribute, that rig is cloned instead of the
+-- source model, letting many different-looking sources render as one shared silhouette.
+-- The value is a "/"-separated path under ReplicatedStorage.Resources — e.g. "NPC/Default".
+--
+-- The rig MUST share the source's Motor6D names and have a HumanoidRootPart: _sync mirrors
+-- transforms by motor name from source to clone, so a rig with different joints animates
+-- wrong (or not at all) rather than failing loudly.
+local RESOURCES: Instance? = game.ReplicatedStorage:FindFirstChild("Resources")
 
 local XRaySync = {}
 XRaySync.__index = XRaySync
 
-export type Config = {
-	fillColor: Color3,
-	fillTransparency: number,
-	outlineColor: Color3,
-	outlineTransparency: number,
-}
+-- Called once per clone, before it enters the WorldModel, so callers can
+-- decorate a clone using whatever they know about the source. Kept as a hook rather than
+-- built in because this module is deliberately generic — it syncs any tagged Model and has
+-- no business knowing about game concepts like infection. See XRay/init.luau for the caller.
+export type OnCloneAdded = (source: Model, clone: Model) -> ()
 
 export type XRaySync = typeof(setmetatable(
 	{} :: {
 		_worldModel: WorldModel,
-		_config: Config,
+		_onCloneAdded: OnCloneAdded?,
 		_entries: { [Model]: { clone: Model, srcMotors: { [string]: Motor6D }, cloneMotors: { [string]: Motor6D } } },
 		_renderConn: RBXScriptConnection?,
 	},
 	XRaySync
 ))
-
-local DEFAULT_CONFIG: Config = {
-	fillColor = Color3.fromRGB(100, 255, 80),
-	fillTransparency = 0.4,
-	outlineColor = Color3.fromRGB(100, 255, 80),
-	outlineTransparency = 0,
-}
 
 local function getMotors(model: Model): { [string]: Motor6D }
 	local motors: { [string]: Motor6D } = {}
@@ -52,14 +46,37 @@ local function getMotors(model: Model): { [string]: Motor6D }
 	return motors
 end
 
-local function resolveTemplate(source: Model): Model
-	local rigName = source:GetAttribute("XRayRig")
-	if rigName and XRAY_RIGS then
-		local rig = XRAY_RIGS:FindFirstChild(rigName :: string) :: Model?
-		if rig then
-			return rig
-		end
+local function resolveRigPath(path: string): Model?
+	if not RESOURCES then
+		return nil
 	end
+
+	local current: Instance = RESOURCES
+	for segment in string.gmatch(path, "[^/]+") do
+		local child = current:FindFirstChild(segment)
+		if not child then
+			return nil
+		end
+		current = child
+	end
+
+	return if current:IsA("Model") then current :: Model else nil
+end
+
+local function resolveTemplate(source: Model): Model
+	local rigPath = source:GetAttribute("XRayRig")
+	if type(rigPath) ~= "string" then
+		return source
+	end
+
+	local rig = resolveRigPath(rigPath)
+	if rig then
+		return rig
+	end
+
+	-- Falling back to the source still renders something, so warn rather than silently
+	-- showing the wrong silhouette and leaving someone to wonder why.
+	warn(`[XRaySync] XRayRig "{rigPath}" on {source:GetFullName()} did not resolve to a Model under Resources — using the source model`)
 	return source
 end
 
@@ -148,38 +165,22 @@ local function stripClone(clone: Model)
 	end
 end
 
-local function styleCloneParts(clone: Model, color: Color3)
-	for _, desc in clone:GetDescendants() do
-		if desc:IsA("BasePart") then
-			desc.Color = color
-			desc.Material = Enum.Material.Neon
-			desc.Transparency = 0.4
-			desc.CastShadow = false
-		elseif desc:IsA("Decal") or desc:IsA("SpecialMesh") then
-			if desc:IsA("Decal") then
-				desc.Transparency = 1
-			end
-		end
-	end
-end
-
-local function buildClone(source: Model, config: Config): Model?
+local function buildClone(source: Model): Model?
 	if not source:FindFirstChild("HumanoidRootPart") then return nil end
 
 	local clone = resolveTemplate(source):Clone()
 	stripClone(clone)
-	styleCloneParts(clone, config.fillColor)
 
 	if source:FindFirstChild("XrayVisible") then
-		-- Show only the items from XrayVisible, welded to the rig's attach points.
-		-- No body Highlight — only the mounted items are visible.
+		-- Mount the source's XrayVisible items onto the rig's attach points, so things the
+		-- rig itself doesn't carry (luggage contents and the like) show through the tool.
 		mountXrayVisible(source, clone)
 	end
 
 	return clone
 end
 
-function XRaySync.new(viewport: ViewportFrame, config: Config?): XRaySync
+function XRaySync.new(viewport: ViewportFrame, onCloneAdded: OnCloneAdded?): XRaySync
 	local existing = viewport:FindFirstChildOfClass("WorldModel")
 	local worldModel: WorldModel
 	if existing then
@@ -192,7 +193,7 @@ function XRaySync.new(viewport: ViewportFrame, config: Config?): XRaySync
 
 	return setmetatable({
 		_worldModel = worldModel :: WorldModel,
-		_config = config or DEFAULT_CONFIG,
+		_onCloneAdded = onCloneAdded,
 		_entries = {},
 		_renderConn = nil,
 	}, XRaySync) :: XRaySync
@@ -201,8 +202,14 @@ end
 function XRaySync.Add(self: XRaySync, source: Model)
 	if self._entries[source] then return end
 
-	local clone = buildClone(source, self._config)
+	local clone = buildClone(source)
 	if not clone then return end
+
+	-- Before parenting, so any visibility the hook changes is already correct on the first
+	-- rendered frame rather than flickering for one frame.
+	if self._onCloneAdded then
+		self._onCloneAdded(source, clone)
+	end
 
 	clone.Parent = self._worldModel
 

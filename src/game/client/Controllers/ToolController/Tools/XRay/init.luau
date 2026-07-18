@@ -9,6 +9,7 @@ local Packages = game.ReplicatedStorage.Packages
 local Trove = require(Packages.Trove)
 
 local ToolViewModel = require(script.Parent.Parent.ToolViewModel)
+local InfectionMarks = require(script.InfectionMarks)
 local XRaySync = require(script.XRaySync)
 
 local XRAY_TAG = "XRayTarget"
@@ -64,12 +65,12 @@ function XRay.onEquip(_viewmodel: ToolViewModel.ToolViewModel?)
 	local trove = Trove.new()
 	activeTrove = trove
 
-	local prevCameraMode = Players.LocalPlayer.CameraMode
-	Players.LocalPlayer.CameraMode = Enum.CameraMode.LockFirstPerson
-	trove:Add(function()
-		Players.LocalPlayer.CameraMode = prevCameraMode
-	end)
-
+	-- Camera deliberately untouched: GunUIController holds the game in first person for its
+	-- whole life, so locking it here is redundant — and actively harmful. This used to save
+	-- CameraMode on equip and restore it on unequip, which raced the death path: dying with
+	-- the XRay out let GunUIController hand the camera back (Classic) and then this restore
+	-- clobbered it with LockFirstPerson, pinning the death camera to a head that no longer
+	-- exists. One owner for the camera, and it isn't a tool.
 	local screenGui, viewport, cam = buildViewport()
 	trove:Add(screenGui)
 
@@ -83,7 +84,9 @@ function XRay.onEquip(_viewmodel: ToolViewModel.ToolViewModel?)
 		end
 	end)
 
-	local sync = XRaySync.new(viewport)
+	-- Every NPC renders as the shared Default rig (via their XRayRig attribute), so the only
+	-- thing distinguishing a clean NPC from an infected one through the tool is the marks.
+	local sync = XRaySync.new(viewport, InfectionMarks.apply)
 	trove:Add(sync, "Destroy")
 
 	local localChar = Players.LocalPlayer.Character

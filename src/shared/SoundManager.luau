@@ -122,9 +122,39 @@ function SoundManager.PlayRandomFromFolder(folder: Folder, options: PlayOptions?
 	return playInstance(chosen, options or {})
 end
 
+-- Path of a Sound relative to the Sounds folder, e.g. "World/Click".
+local function pathKey(sound: Sound): string
+	local segments: { string } = {}
+	local current: Instance? = sound
+	while current and current ~= SoundsFolder do
+		table.insert(segments, 1, current.Name)
+		current = current.Parent
+	end
+	return table.concat(segments, "/")
+end
+
+-- Every sound is registered twice: under its bare Name, and under its folder path.
+--
+-- Bare names are what existing callers use, and they collide — the cache is flat while the
+-- folders are not, so two sounds named "Click" (UI/ and World/) resolve to whichever the scan
+-- reaches last, and the other is silently destroyed. Kept as-is rather than quietly changing
+-- which sound every existing PlaySound("Click") resolves to, but warned about, because the
+-- failure is otherwise invisible: you get a real sound, just the wrong one.
+--
+-- Path keys are unique, so `PlaySound("World/Click")` always means that exact sound.
 for _, descendant in SoundsFolder:GetDescendants() do
 	if descendant:IsA("Sound") then
+		local existing = sounds[descendant.Name]
+		if existing then
+			warn(
+				`[SoundManager] Duplicate sound name "{descendant.Name}": {descendant:GetFullName()} `
+					.. `now resolves the bare name, replacing an earlier sound with the same name. `
+					.. `Rename one, or address them by path (e.g. "{pathKey(descendant)}").`
+			)
+		end
+
 		SoundManager.AddSound(descendant, descendant.Name)
+		SoundManager.AddSound(descendant, pathKey(descendant))
 	end
 end
 

@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local Shared = game.ReplicatedStorage.Shared
 local GunNetwork = require(Shared.GunNetwork)
 local GunConfigs = require(Shared.GunConfigs)
+local RunContext = require(Shared.RunContext)
 
 local FIRE_RATE_BUFFER = 0.05  -- seconds of leniency on the rate limit
 local ORIGIN_TOLERANCE = 30    -- max studs from character HRP to claimed origin
@@ -112,6 +113,10 @@ function GunService.Init()
 		if Players:GetPlayerFromCharacter(hitChar :: Model) == player then return end
 
 		hitHumanoid:TakeDamage(config.damage)
+
+		-- Only the shooter, and only once damage actually landed — the hitmarker is feedback
+		-- for "I hit something", not for "a shot went somewhere".
+		GunNetwork.Hit:Server():Fire(player)
 	end)
 
 	-- ── Reload ────────────────────────────────────────────────────────────────
@@ -146,6 +151,33 @@ function GunService.Init()
 			GunNetwork.AmmoUpdate:Server():Fire(player, gunState.ammo)
 		end)
 	end)
+
+	-- ── Debug equip (Studio only) ───────────────────────────────────────────────
+	-- The client's F-key debug equip fires this so a real Tool exists on the character,
+	-- letting reload/ammo run through the same authoritative path as production. Guarded
+	-- to Studio so a live client can never grant itself a gun.
+	if RunContext.IsStudio then
+		GunNetwork.DebugEquip:Server():On(function(player: Player, gunName: string)
+			local char = player.Character
+			if not char then return end
+
+			-- Clear any existing gun tools so only one is equipped at a time.
+			for _, child in char:GetChildren() do
+				if child:IsA("Tool") and GunConfigs[child.Name] then
+					child:Destroy()
+				end
+			end
+
+			-- Empty string means "just unequip".
+			if gunName == "" then return end
+			if not GunConfigs[gunName] then return end
+
+			local tool = Instance.new("Tool")
+			tool.Name = gunName
+			tool.RequiresHandle = false
+			tool.Parent = char -- parenting to the character equips it immediately
+		end)
+	end
 
 	Players.PlayerRemoving:Connect(function(player)
 		playerData[player] = nil

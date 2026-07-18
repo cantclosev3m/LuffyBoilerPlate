@@ -20,7 +20,14 @@ export type GunConfig = {
 }
 
 return {
+	["AWP_VM"] = require(script.AWP_VM) :: GunConfig,
 	["Desert Eagle"] = require(script.DesertEagle) :: GunConfig,
+	["M4_VM"] = require(script.M4_VM) :: GunConfig,
 	["Minigun"] = require(script.Minigun) :: GunConfig,
 	["Pistol"] = require(script.Pistol) :: GunConfig,
+	["Revolver_VM"] = require(script.Revolver_VM) :: GunConfig,
+	["SCAR_VM"] = require(script.SCAR_VM) :: GunConfig,
+	["VM_Mp5"] = require(script.VM_Mp5) :: GunConfig,
+	["VM_P90"] = require(script.VM_P90) :: GunConfig,
+	["VM_vector"] = require(script.VM_vector) :: GunConfig,
 } :: { [string]: GunConfig }

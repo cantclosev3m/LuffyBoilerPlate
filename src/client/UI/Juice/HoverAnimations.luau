@@ -54,7 +54,7 @@ end
 register("ButtonSize", {
 	MouseEnter = function(button, state)
 		growSize(button, state)
-		Sounds.Play("Hover")
+		Sounds.Play(Sounds.Hover)
 	end,
 	MouseLeave = function(button, state)
 		shrinkSize(button, state)
@@ -64,7 +64,7 @@ register("ButtonSize", {
 register("ButtonSizeWithShine", {
 	MouseEnter = function(button, state)
 		growSize(button, state)
-		Sounds.Play("Hover")
+		Sounds.Play(Sounds.Hover)
 
 		local gradient = button:FindFirstChildWhichIsA("UIGradient")
 		if gradient then
@@ -83,7 +83,7 @@ register("ButtonSizeWithShine", {
 register("ButtonSizeWithWiggle", {
 	MouseEnter = function(button, state)
 		growSize(button, state)
-		Sounds.Play("Hover")
+		Sounds.Play(Sounds.Hover)
 
 		for _, child in button:GetChildren() do
 			if child:IsA("ImageLabel") and not child:GetAttribute(Config.Attributes.DoNotWiggle) then
